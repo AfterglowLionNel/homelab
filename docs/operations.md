@@ -61,3 +61,16 @@ Register-ScheduledTask -TaskName 'homelab-weekly-backup' -Action $action -Trigge
 - Proxmox VE のホストは、読み取り専用のトークンを使って API から監視する。
 - 公開サイトの1つに1分ごとに接続し、HTTP 200 が返ることを確かめる。
 - 更新の件数、再起動待ち、古い Node.js、脆弱性の件数を、1つの画面に並べている。
+
+## 障害の記録
+
+障害が起きたときは、起きたこと、原因、対処、確認した結果を1件ずつ書く。
+
+| 日付 | 記録 |
+| --- | --- |
+| 2026-12-28 | [隔離したはずの VM から、IPv6 で管理画面につながった](incidents/2026-12-28-ipv6-bypassed-isolation.md) |
+| 2026-12-27 | [パッケージの更新が途中で止まった](incidents/2026-12-27-patch-killed-itself.md) |
+| 2026-12-27 | [週次バックアップが1か月動いていなかった](incidents/2026-12-27-backup-never-ran.md) |
+| 2026-12-24 | [サイトが開けたり開けなかったりした](incidents/2026-12-24-ipv6-and-ds-lite.md) |
+| 2026-11-26 | [脆弱性検査の「0件」が誤りだった](incidents/2026-11-26-scan-reported-zero.md) |
+| 2026-07-12 | [IPv6 の通信がすべて失敗した](incidents/2026-07-12-rogue-ra.md) |
