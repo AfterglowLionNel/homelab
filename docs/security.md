@@ -31,9 +31,12 @@ OUT ACCEPT -dest 10.0.10.1 -p tcp -dport 53 -log nolog
 OUT ACCEPT -dest 10.0.10.1 -p icmp -log nolog
 OUT ACCEPT -dest 10.0.10.40 -p tcp -dport 4954 -log nolog
 OUT DROP -dest +private_v4 -log info
+OUT DROP -dest ::/0 -log info
 ```
 
-許可するのは、ルーターへの名前解決と ICMP、後から加えた脆弱性検査のサーバーへの接続だけである。Cloudflare Tunnel、apt、時刻同期の相手はどれもインターネット側にあるため、プライベートアドレス宛てを止めても影響しない。受信は `ufw` で絞っているので、ここでは変えていない。この規則が止めるのは IPv4 の通信である。
+許可するのは、ルーターへの名前解決と ICMP、後から加えた脆弱性検査のサーバーへの接続だけである。Cloudflare Tunnel、apt、時刻同期の相手はどれもインターネット側にあるため、プライベートアドレス宛てを止めても影響しない。受信は `ufw` で絞っているので、ここでは変えていない。
+
+最後の行は、IPv6 の宛先をすべて拒否する。グローバル IPv6 アドレスのない VM でも、リンクローカルアドレスを使うと同じ LAN の機器に届くためである。11月25日の時点ではこの行がなく、12月28日に [IPv6 で管理画面につながる](incidents/2026-12-28-ipv6-bypassed-isolation.md)ことが分かって加えた。
 
 同じ考え方の規則を、外から使えるサービスを動かすほかの VM と、利用者が書いたコードを実行する演習用の VM にも置いている。
 
@@ -46,6 +49,8 @@ systemd-run --unit=fw-rollback --on-active=10min /root/fw-backup/rollback.sh
 # 適用して確認した後で止める
 systemctl stop fw-rollback.timer
 ```
+
+2026年11月25日に IPv4 の規則を適用したときの結果は、次のとおりだった。
 
 | 確認したこと | 結果 |
 | --- | --- |
