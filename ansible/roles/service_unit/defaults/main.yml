@@ -1,0 +1,10 @@
+---
+# 常設サービスの systemd unit を作る。呼び出し側で service_unit_list を渡す。
+# 例:
+#   service_unit_list:
+#     - name: example
+#       description: 例
+#       exec_start: /usr/local/bin/example
+#       user: app
+#       timeout_stop_sec: 60
+service_unit_list: []

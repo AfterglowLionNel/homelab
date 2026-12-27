@@ -1,0 +1,9 @@
+---
+- name: 公開サイトを通常の表示に戻す
+  hosts: public_web
+  gather_facts: false
+  tasks:
+    - name: 通常の表示へ切り替える
+      ansible.builtin.import_role:
+        name: maintenance_page
+        tasks_from: "off"

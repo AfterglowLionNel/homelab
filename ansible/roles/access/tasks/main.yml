@@ -1,0 +1,17 @@
+---
+# sshd は同じ項目が複数あると、最初に読んだ値を使う。
+# cloud-init が置く 50-cloud-init.conf より先に読ませるため、ファイル名を 00- で始める。
+- name: パスワード認証と root のログインを止める
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-homelab-hardening.conf
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+      X11Forwarding no
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "/usr/sbin/sshd -t -f %s"
+  when: access_harden_sshd | bool
+  notify: Reload sshd

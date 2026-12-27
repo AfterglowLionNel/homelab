@@ -1,0 +1,43 @@
+---
+- name: 試験用のアプリと、cloud-init を模した sshd の設定を用意する
+  hosts: public_web
+  gather_facts: false
+  tasks:
+    - name: 試験用のページの置き場所を作る
+      ansible.builtin.file:
+        path: /srv/dummy-app
+        state: directory
+        mode: "0755"
+
+    - name: 試験用のページを置く
+      ansible.builtin.copy:
+        dest: /srv/dummy-app/index.html
+        content: "dummy app\n"
+        mode: "0644"
+
+    - name: 試験用のアプリを動かす
+      ansible.builtin.include_role:
+        name: service_unit
+      vars:
+        service_unit_list:
+          - name: dummy-app
+            description: Dummy application
+            user: www-data
+            exec_start: /usr/bin/python3 -m http.server 3001 --bind 127.0.0.1 --directory /srv/dummy-app
+
+    - name: Sshd を動かす
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: started
+
+    - name: パスワード認証を許可する設定を、cloud-init と同じ名前で置く
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/50-cloud-init.conf
+        content: "PasswordAuthentication yes\n"
+        mode: "0600"
+
+    - name: Sshd を強化する
+      ansible.builtin.include_role:
+        name: access
+      vars:
+        access_harden_sshd: true

@@ -1,0 +1,6 @@
+---
+- name: メンテナンス表示の設定を配置する
+  hosts: public_web
+  gather_facts: false
+  roles:
+    - maintenance_page

@@ -1,0 +1,4 @@
+---
+profile: production
+skip_list:
+  - name[casing]   # タスク名は日本語で書くため、先頭を大文字にする規則は使わない

@@ -1,0 +1,117 @@
+---
+- name: メンテナンス中でないことを確かめる
+  ansible.builtin.command: test ! -e {{ maintenance_page_flag }}
+  changed_when: false
+
+- name: Nginx が動いていることを確かめる
+  ansible.builtin.systemd_service:
+    name: nginx
+  register: maintenance_page_nginx
+  failed_when: maintenance_page_nginx.status.ActiveState != 'active'
+
+- name: 案内ページと設定の置き場所を作る
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /var/www/maintenance
+    - /etc/nginx/snippets
+
+- name: 配置する前の状態を記録する
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /var/www/maintenance/index.html
+    - /etc/nginx/snippets/maintenance-page.conf
+    - /etc/nginx/sites-available/public-site
+    - /etc/nginx/sites-enabled/public-site
+  register: maintenance_page_before
+
+- name: 配置して応答を確かめ、失敗したら元に戻す
+  block:
+    - name: 案内ページと設定を置く
+      ansible.builtin.template:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      loop:
+        - {src: index.html.j2, dest: /var/www/maintenance/index.html}
+        - {src: maintenance-page.conf.j2, dest: /etc/nginx/snippets/maintenance-page.conf}
+        - {src: public-site.conf.j2, dest: /etc/nginx/sites-available/public-site}
+      loop_control:
+        label: "{{ item.dest }}"
+      register: maintenance_page_files
+
+    - name: サイトを有効にする
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/public-site
+        dest: /etc/nginx/sites-enabled/public-site
+        state: link
+      register: maintenance_page_link
+
+    - name: Nginx の設定を検査する
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: 検査を通った設定を読み込む  # noqa: no-handler - 応答の確認より前に読み込む
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+      when: maintenance_page_files is changed or maintenance_page_link is changed
+      register: maintenance_page_reload
+
+    - name: 通常の表示・案内ページへの直接アクセス・HTTPS への転送を確かめる
+      ansible.builtin.uri:
+        url: "http://{{ maintenance_page_listen }}{{ item.path }}"
+        headers:
+          Host: "{{ maintenance_page_site_host }}"
+          X-Forwarded-Proto: "{{ item.proto }}"
+        status_code: "{{ item.status }}"
+        follow_redirects: none
+      loop:
+        - {path: /, proto: https, status: 200}
+        - {path: /__maintenance.html, proto: https, status: 404}
+        - {path: /, proto: http, status: 301}
+      loop_control:
+        label: "{{ item.proto }} {{ item.path }} → {{ item.status }}"
+      register: maintenance_page_check
+      until: maintenance_page_check is succeeded
+      retries: 5
+      delay: 1
+
+  rescue:
+    - name: 前からあったファイルを、変更前の内容に戻す
+      ansible.builtin.copy:
+        src: "{{ item.backup_file }}"
+        dest: "{{ item.dest }}"
+        remote_src: true
+        mode: preserve
+      loop: "{{ maintenance_page_files.results | default([]) | selectattr('backup_file', 'defined') }}"
+      loop_control:
+        label: "{{ item.dest }}"
+
+    - name: 今回はじめて置いたファイルを消す
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ maintenance_page_before.results | rejectattr('stat.exists') | map(attribute='item') | reverse }}"
+
+    - name: 戻した設定を検査する
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: 戻した設定を読み込む
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+      when: maintenance_page_reload is defined
+
+    - name: 失敗を報告して止まる
+      ansible.builtin.fail:
+        msg: "配置に失敗したため、変更前の設定に戻しました。原因: {{ ansible_failed_result.msg | default('不明') }}"

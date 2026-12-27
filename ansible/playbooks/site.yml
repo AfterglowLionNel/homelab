@@ -1,0 +1,9 @@
+---
+# 全 VM の共通設定。Zabbix の PSK はホスト別の変数ファイルで渡し、Git に入れない。
+#   ansible-playbook playbooks/site.yml --limit apps -e @/secure/zabbix-psk.yml --check --diff
+- name: 共通設定を適用する
+  hosts: linux_servers
+  roles:
+    - common
+    - access
+    - zabbix_agent

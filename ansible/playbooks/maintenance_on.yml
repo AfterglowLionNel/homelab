@@ -1,0 +1,9 @@
+---
+- name: 公開サイトをメンテナンス表示にする
+  hosts: public_web
+  gather_facts: false
+  tasks:
+    - name: メンテナンス表示へ切り替える
+      ansible.builtin.import_role:
+        name: maintenance_page
+        tasks_from: "on"

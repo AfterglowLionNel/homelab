@@ -1,0 +1,26 @@
+---
+- name: 共通パッケージを入れる
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: 現在のタイムゾーンを確認する
+  ansible.builtin.command: timedatectl show -p Timezone --value
+  register: common_tz
+  changed_when: false
+
+- name: タイムゾーンを設定する（timedatectl）
+  ansible.builtin.command: "timedatectl set-timezone {{ timezone }}"
+  when: common_tz.stdout != timezone
+  changed_when: true
+
+- name: 時刻同期とゲストエージェントを有効にする
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - chrony
+    - qemu-guest-agent

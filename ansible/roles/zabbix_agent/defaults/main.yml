@@ -1,0 +1,5 @@
+---
+zabbix_agent_hostname: "{{ inventory_hostname }}"
+# PSK は Git に置かない。実行時に -e @secrets.yml か ansible-vault で渡す（ホスト別の zabbix_agent_psk）。
+zabbix_agent_psk: ""
+zabbix_agent_manage_ufw: true

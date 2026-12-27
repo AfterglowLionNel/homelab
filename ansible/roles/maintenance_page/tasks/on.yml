@@ -1,0 +1,44 @@
+---
+- name: Nginx が動いていることを確かめる
+  ansible.builtin.systemd_service:
+    name: nginx
+  register: maintenance_page_nginx
+  failed_when: maintenance_page_nginx.status.ActiveState != 'active'
+
+- name: 設定に誤りがなく、Nginx のユーザーが案内ページを読めることを確かめる
+  ansible.builtin.command: "{{ item }}"
+  loop:
+    - nginx -t
+    - runuser -u www-data -- test -r /var/www/maintenance/index.html
+  changed_when: false
+
+- name: メンテナンスの目印を作る
+  ansible.builtin.file:
+    path: "{{ maintenance_page_flag }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "0644"
+    access_time: preserve
+    modification_time: preserve
+
+- name: ページと API が 503 になったことを確かめる
+  ansible.builtin.uri:
+    url: "http://{{ maintenance_page_listen }}{{ item }}"
+    headers:
+      Host: "{{ maintenance_page_site_host }}"
+      X-Forwarded-Proto: https
+    status_code: 503
+  loop:
+    - /
+    - /api/__maintenance_probe
+  register: maintenance_page_responses
+
+- name: 応答がキャッシュされないことを確かめる
+  ansible.builtin.assert:
+    that:
+      - item.cache_control == 'no-store'
+      - item.retry_after == maintenance_page_retry_after | string
+  loop: "{{ maintenance_page_responses.results }}"
+  loop_control:
+    label: "{{ item.item }}"

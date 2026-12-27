@@ -1,0 +1,24 @@
+---
+- name: unit ファイルを置く
+  ansible.builtin.template:
+    src: unit.service.j2
+    dest: "/etc/systemd/system/{{ item.name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ service_unit_list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Reload systemd
+
+- name: systemd を読み直す
+  ansible.builtin.meta: flush_handlers
+
+- name: サービスを有効にして起動する
+  ansible.builtin.systemd_service:
+    name: "{{ item.name }}"
+    enabled: true
+    state: started
+  loop: "{{ service_unit_list }}"
+  loop_control:
+    label: "{{ item.name }}"

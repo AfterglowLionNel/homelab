@@ -1,0 +1,10 @@
+---
+all:
+  children:
+    public_web:
+      hosts:
+        testhost:
+          ansible_connection: local
+          ansible_python_interpreter: /usr/bin/python3
+          maintenance_page_site_host: app.example.com
+          maintenance_page_required_services: [dummy-app]

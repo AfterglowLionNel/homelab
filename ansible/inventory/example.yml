@@ -1,0 +1,17 @@
+---
+# production.yml という名前で複製して使う（production.yml は Git に入れない）。アドレスは見本の値。
+all:
+  children:
+    linux_servers:
+      hosts:
+        web: {ansible_host: 10.0.10.31}
+        apps: {ansible_host: 10.0.10.32}
+        media: {ansible_host: 10.0.10.33}
+    public_web:
+      hosts:
+        web:
+          maintenance_page_site_host: app.example.com
+          maintenance_page_app_url: http://127.0.0.1:3001
+          maintenance_page_required_services: [postgresql@16-main]
+  vars:
+    ansible_user: ops

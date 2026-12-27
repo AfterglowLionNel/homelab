@@ -1,0 +1,77 @@
+---
+- name: PSK が渡されていることを確認する
+  ansible.builtin.assert:
+    that: zabbix_agent_psk | length >= 32
+    fail_msg: "zabbix_agent_psk を渡してください（32 文字以上。Git へは置かない）"
+    quiet: true
+
+- name: Zabbix のリポジトリ登録パッケージを取得する
+  ansible.builtin.get_url:
+    url: "{{ zabbix_release_deb_url }}"
+    dest: /tmp/zabbix-release.deb
+    mode: "0644"
+
+- name: Zabbix のリポジトリを登録する
+  ansible.builtin.apt:
+    deb: /tmp/zabbix-release.deb
+
+- name: Agent 2 を入れる
+  ansible.builtin.apt:
+    name: zabbix-agent2
+    state: present
+    update_cache: true
+
+- name: PSK を置く
+  ansible.builtin.copy:
+    dest: /etc/zabbix/zabbix_agent2.psk
+    content: "{{ zabbix_agent_psk }}"
+    owner: root
+    group: zabbix
+    mode: "0640"
+  no_log: true
+  notify: Restart zabbix-agent2
+
+- name: Agent 2 の設定を置く
+  ansible.builtin.template:
+    src: zabbix_agent2.conf.j2
+    dest: /etc/zabbix/zabbix_agent2.d/homelab.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart zabbix-agent2
+
+- name: 標準設定の Server・ServerActive・Hostname を無効にする
+  ansible.builtin.lineinfile:
+    path: /etc/zabbix/zabbix_agent2.conf
+    regexp: "^({{ item }}=)"
+    line: '# \1'
+    backrefs: true
+  loop:
+    - Server
+    - ServerActive
+    - Hostname
+  notify: Restart zabbix-agent2
+
+- name: ufw の状態を確認する（日本語ロケールでも判定できるよう LC_ALL=C）
+  ansible.builtin.shell: set -o pipefail; LC_ALL=C ufw status | head -1
+  args:
+    executable: /bin/bash
+  register: zabbix_agent_ufw
+  changed_when: false
+  failed_when: false
+  when: zabbix_agent_manage_ufw | bool
+
+- name: ufw が有効なら Zabbix サーバーからの 10050 を許可する
+  ansible.builtin.command: >-
+    ufw allow from {{ zabbix_server_ip }} to any port 10050 proto tcp comment 'Zabbix server'
+  register: zabbix_agent_ufw_rule
+  changed_when: "'Skipping' not in zabbix_agent_ufw_rule.stdout"
+  when:
+    - zabbix_agent_manage_ufw | bool
+    - "'Status: active' in zabbix_agent_ufw.stdout"
+
+- name: Agent 2 を有効にする
+  ansible.builtin.systemd_service:
+    name: zabbix-agent2
+    enabled: true
+    state: started

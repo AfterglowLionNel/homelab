@@ -1,0 +1,15 @@
+# Ansible で管理（roles/service_unit）。手で編集しない。
+[Unit]
+Description={{ item.description }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={{ item.user | default('root') }}
+ExecStart={{ item.exec_start }}
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec={{ item.timeout_stop_sec | default(30) }}
+
+[Install]
+WantedBy=multi-user.target

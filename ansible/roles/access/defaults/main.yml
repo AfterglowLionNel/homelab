@@ -1,0 +1,3 @@
+---
+# 公開鍵でログインできることを確かめてから true にする。
+access_harden_sshd: false

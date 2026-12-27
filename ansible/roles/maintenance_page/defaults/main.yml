@@ -1,0 +1,11 @@
+---
+maintenance_page_site_host: app.example.com
+maintenance_page_app_url: http://127.0.0.1:3001
+maintenance_page_listen: 127.0.0.1:8080
+
+# このファイルがある間、Nginx はアプリへ転送せずに 503 を返す。/run ではなく /etc に置き、VM の再起動後も残す
+maintenance_page_flag: /etc/nginx/maintenance.flag
+maintenance_page_retry_after: 300
+
+# 通常の表示へ戻す前に、動いていることを確かめるサービス
+maintenance_page_required_services: []

@@ -1,0 +1,7 @@
+# Ansible で管理（roles/zabbix_agent）。手で編集しない。
+Server={{ zabbix_server_ip }}
+Hostname={{ zabbix_agent_hostname }}
+TLSConnect=psk
+TLSAccept=psk
+TLSPSKIdentity={{ zabbix_agent_hostname }}
+TLSPSKFile=/etc/zabbix/zabbix_agent2.psk
