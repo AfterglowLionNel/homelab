@@ -1,15 +1,15 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-    VM を1台ずつ vzdump で取得し、サーバーの外にある管理PCへ移す。
+    VM を1台ずつ vzdump で取得し、サーバーの外にある保存先へ移す。
 .DESCRIPTION
     VM ごとに次の順で進める。途中で失敗したら、残りの VM には進まない。
 
       1. Proxmox VE 側の空き容量を確かめる
       2. VM を止めずに vzdump（snapshot、zstd）を作り、zstd -t と sha256 を取る
-      3. 管理PCへコピーし、sha256 が一致することを確かめる
+      3. 保存先（BackupRoot）へコピーし、sha256 が一致することを確かめる
       4. 一致したときだけ、Proxmox VE 側のファイルを消す
-      5. 管理PC側は、新しい順に -Keep 世代だけ残す
+      5. 保存先には、新しい順に -Keep 世代だけ残す
 
     終了コード: 0 = 全台成功、1 = 失敗、3 = 時間切れ
 .EXAMPLE

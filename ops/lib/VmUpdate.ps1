@@ -70,7 +70,6 @@ function Invoke-AptUpgrade {
     #
     # apt は、ゲストエージェントとは別の unit で動かす。更新の対象に qemu-guest-agent が入っていると、
     # 更新の途中でエージェントが再起動し、その子プロセスの apt も止められるため。
-    # 経緯: docs/incidents/2026-12-27-patch-killed-itself.md
     [CmdletBinding()]
     [OutputType([int])]
     param(
