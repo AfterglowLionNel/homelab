@@ -1,0 +1,9 @@
+# 環境に固有の値と秘密情報は Git に入れない
+ops/config.psd1
+ansible/inventory/production.yml
+*.psk
+*.env
+secrets.yml
+
+__pycache__/
+.ansible/
