@@ -7,6 +7,7 @@ IP アドレス、VM の番号、ホスト名、サービス名は見本の値�
 ## 構成
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 200}}}%%
 flowchart TB
   visitor([サイトの利用者]) --> cf[Cloudflare]
 
@@ -24,6 +25,11 @@ flowchart TB
       media[メディアサーバー<br>1台]
       dev[開発環境<br>1台]
       mon[監視<br>1台]
+
+      %% 見えない線で2段に並べる
+      apps ~~~ media
+      web ~~~ dev
+      labs ~~~ mon
     end
 
     wan1 --- rtx
@@ -51,7 +57,7 @@ flowchart TB
 | --- | --- |
 | [構成](docs/architecture.md) | 機器、VM の分け方、起動の順番 |
 | [ネットワーク](docs/network.md) | 回線の自動切り替え、LAN の間の遮断、外からの接続 |
-| [公開サーバーの隔離と脆弱性への対応](docs/security.md) | 発信の制限とその検証、部品の種類ごとの検査と更新 |
+| [公開サーバーの隔離と脆弱性への対応](docs/isolation-and-patching.md) | 発信の制限とその検証、部品の種類ごとの検査と更新 |
 | [バックアップと復元](docs/backup-and-restore.md) | 取得、照合、隔離した環境での復元試験 |
 | [変更の進め方](docs/operations.md) | 変更の記録、実行レベル、週の予定、監視 |
 
