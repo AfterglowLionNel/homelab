@@ -6,7 +6,7 @@
 //   * conhost --headless   : always returns 0, so a failed job looks successful
 // Exit code 2 means that this launcher could not start the command.
 // The time limit of a task stops only wscript.exe, not the command (tested 2026-12-27):
-// a long command must end itself, like -MaxHours in ops/Backup-HomelabVm.ps1.
+// a long command must end itself before that limit.
 // Keep this file ASCII only: WSH reads it in the system code page (CP932), not in UTF-8.
 try {
     var parts = [];

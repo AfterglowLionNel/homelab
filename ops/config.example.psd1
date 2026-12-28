@@ -3,15 +3,12 @@
     # ~/.ssh/config に書いた、Proxmox VE のホストの別名
     PveHost          = 'pve'
 
-    # バックアップと作業の記録の保存先。Proxmox VE のホストとは別の機器に置く
-    BackupRoot       = 'E:\backup\homelab'
+    # 更新の記録を残すフォルダー
+    WorkLogRoot      = 'C:\homelab\log'
 
-    # この容量より空きが少ないときは、バックアップを始めない。
-    # いちばん大きい VM の、圧縮した後のサイズに余裕を足した値にする
-    BackupMinFreeGiB = 45
-
-    # タスクスケジューラーに登録した、週次バックアップのタスクの名前
-    BackupTask       = 'homelab-weekly-backup'
+    # バックアップを置く Proxmox VE の保存先の ID と、取った直後に検査するフック（ops/host/vzdump-verify.sh）
+    BackupStorage    = 'hdd-backup'
+    BackupHook       = '/usr/local/sbin/vzdump-verify'
 
     # 更新の後で応答を確かめる公開サイト
     PublicSite       = 'https://app.example.com/'

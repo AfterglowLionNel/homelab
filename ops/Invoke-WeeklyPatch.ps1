@@ -3,14 +3,15 @@
 .SYNOPSIS
     週に1回の更新作業。設定ファイルに書いた VM のうち、再起動が必要なものだけを更新する。
 .DESCRIPTION
-    日曜の朝、バックアップの後に実行する。
+    日曜の朝、Proxmox VE のバックアップジョブの後に実行する。
 
-      1. 直近のバックアップが成功し、対象の VM の複製があることを確かめる。なければ何もしない
+      1. 直近のバックアップが成功し、対象の VM のファイルがあることを確かめる。
+         なければ、対象の VM だけをその場で取る。それでも確かめられなければ何もしない
       2. apt の外で入れた Node.js を、同じ系列の最新のセキュリティ修正版と比べ、古ければ入れ替える
       3. 再起動待ちの VM を、Update-Vm.ps1 で更新して再起動する
 
     公開サイトを動かす VM は、作業の間だけメンテナンス表示にする。
-    結果の要約と操作の記録は、BackupRoot の weekly-patch に残る。失敗したときの終了コードは 1。
+    結果の要約と操作の記録は、WorkLogRoot の weekly-patch に残る。失敗したときの終了コードは 1。
 .EXAMPLE
     ./Invoke-WeeklyPatch.ps1 -DryRun
 #>
@@ -28,7 +29,7 @@ $InformationPreference = 'Continue'
 $config = Get-HomelabConfig $ConfigPath
 $pve = $config.PveHost
 
-$logDir = Join-Path $config.BackupRoot 'weekly-patch'
+$logDir = Join-Path $config.WorkLogRoot 'weekly-patch'
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
 Start-Transcript -LiteralPath (Join-Path $logDir "$stamp.txt") | Out-Null
@@ -46,24 +47,49 @@ function Get-SiteStatus {
     try { (Invoke-WebRequest -Uri $config.PublicSite -TimeoutSec 15 -SkipHttpErrorCheck).StatusCode } catch { '応答なし' }
 }
 
-function Get-BackupState {
-    # 直近のバックアップの結果コードと、期間内に複製できた VM の番号
-    $task = Get-ScheduledTask -TaskName $config.BackupTask
-    $deadline = (Get-Date).AddHours(2)
-    while ($task.State -eq 'Running' -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Seconds 60
-        $task = Get-ScheduledTask -TaskName $config.BackupTask
-    }
-    $since = (Get-Date).AddHours(-$BackupMaxAgeHours)
-    $copied = Get-ChildItem $config.BackupRoot -Directory -Filter 'BK-RUN_*' |
-        Where-Object LastWriteTime -GT $since |
-        ForEach-Object { Join-Path $_.FullName 'results.csv' } |
-        Where-Object { Test-Path $_ } |
-        ForEach-Object { (Import-Csv $_).VmId }
+function Get-BackupState([int]$MaxAgeHours) {
+    # 期間内に始まったバックアップについて、実行中か、最後の結果は何か、どの VM のファイルがあるかを返す
+    $script = @'
+set -eu
+since=$(( $(date +%s) - MAX_AGE_HOURS * 3600 ))
+node=/nodes/$(hostname)
+printf '{"since":%s,"tasks":' "$since"
+pvesh get "$node/tasks" --typefilter vzdump --source all --since "$since" --output-format json
+printf ',"files":'
+pvesh get "$node/storage/STORAGE_ID/content" --content backup --output-format json
+printf '}'
+'@ -replace 'MAX_AGE_HOURS', $MaxAgeHours -replace 'STORAGE_ID', $config.BackupStorage
+    $state = Invoke-RemoteBash -HostAlias $pve -Script $script | Out-String | ConvertFrom-Json -AsHashtable
+    $finished = @($state['tasks'] | Where-Object { $_['endtime'] } | Sort-Object { $_['endtime'] })
     [pscustomobject]@{
-        ExitCode = ($task | Get-ScheduledTaskInfo).LastTaskResult
-        VmIds    = @($copied | Sort-Object -Unique)
+        Running    = $finished.Count -lt @($state['tasks']).Count
+        LastResult = if ($finished) { $finished[-1]['status'] } else { 'なし' }
+        VmIds      = @($state['files'] | Where-Object { $_['ctime'] -ge $state['since'] } | ForEach-Object { [int]$_['vmid'] } | Sort-Object -Unique)
     }
+}
+
+function Wait-Backup([int]$MaxAgeHours) {
+    $deadline = (Get-Date).AddHours(2)
+    while ((Get-Date) -lt $deadline) {
+        $state = Get-BackupState $MaxAgeHours
+        if (-not $state.Running) { return $state }
+        Start-Sleep -Seconds 60
+    }
+    throw 'バックアップが2時間たっても終わらないため、更新しません。'
+}
+
+function Test-BackupReady($State) {
+    # 結果が OK でも、更新する VM がその回の対象に入っていたとは限らないので、ファイルも確かめる
+    $missing = @($config.PatchTargets | Where-Object { $_.VmId -notin $State.VmIds })
+    $State.LastResult -eq 'OK' -and -not $missing
+}
+
+function Start-TargetBackup {
+    # SSH が切れても続くように、ホストの unit として動かす。--remove 0 で、古い世代は消さない
+    $vmIds = $config.PatchTargets.VmId -join ' '
+    $options = "--storage $($config.BackupStorage) --script $($config.BackupHook) --mode snapshot --compress zstd --remove 0 --quiet 1"
+    Invoke-RemoteBash -HostAlias $pve -Script "systemd-run --quiet --collect --unit=homelab-prepatch-backup vzdump $vmIds $options" | Out-Null
+    Start-Sleep -Seconds 20   # タスクの一覧に載るまで待つ
 }
 
 function Update-NodeRuntime($Runtime, [hashtable]$Latest, [string]$Installer) {
@@ -90,12 +116,15 @@ function Update-NodeRuntime($Runtime, [hashtable]$Latest, [string]$Installer) {
 $failed = $false
 try {
     # 1. バックアップの確認
-    $backup = Get-BackupState
-    $missing = @($config.PatchTargets | Where-Object { "$($_.VmId)" -notin $backup.VmIds } | ForEach-Object { $_.VmId })
-    $summary.Add("バックアップ: 結果コード $($backup.ExitCode)、$BackupMaxAgeHours 時間以内の複製 $($backup.VmIds -join ',')")
-    if ($backup.ExitCode -ne 0 -or $missing) {
-        if (-not $DryRun) { throw '直近のバックアップを確認できないため、更新しません。' }
-        $summary.Add('  （DryRun のため続けます。本番ではここで止まります）')
+    $backup = Wait-Backup $BackupMaxAgeHours
+    $summary.Add("バックアップ: 最後の結果 $($backup.LastResult)、$BackupMaxAgeHours 時間以内に取った VM $($backup.VmIds -join ',')")
+    if (-not (Test-BackupReady $backup) -and $DryRun) {
+        $summary.Add('  （DryRun のため続けます。本番では、更新する VM のバックアップをここで取ります）')
+    } elseif (-not (Test-BackupReady $backup)) {
+        Start-TargetBackup
+        $backup = Wait-Backup 3
+        $summary.Add("  その場で取得: 結果 $($backup.LastResult)、取った VM $($backup.VmIds -join ',')")
+        if (-not (Test-BackupReady $backup)) { throw '直近のバックアップを確認できないため、更新しません。' }
     }
 
     # 2. Node.js

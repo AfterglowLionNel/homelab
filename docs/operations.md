@@ -36,21 +36,21 @@
 | 毎朝6時ごろ | セキュリティ更新を入れる | 各 VM |
 | 毎日3時30分 | 必要なら再起動する | 内部向けの VM |
 | 土曜2時から | Trivy で OS、アプリ、コンテナを検査する | 各 VM |
-| 日曜4時 | バックアップを取り、ホストの外へ移す | 管理PC |
+| 日曜4時 | VM のバックアップを取り、読み直して検査する | Proxmox VE のホスト |
 | 日曜6時 | Node.js の入れ替えと、公開サイト、個人用アプリの VM の更新、再起動 | 管理PC |
 
 Trivy の検査が始まる時刻は、90分の幅で VM ごとにばらける。脆弱性データベースを持つサーバーのメモリが不足しないよう、同時に検査する台数を減らすためである。
 
-管理PCのタスクは、ウィンドウを出さずに PowerShell を起動する。起動には [run-hidden.js](../ops/lib/run-hidden.js) を使う。
+日曜6時の更新は、管理PCのタスクスケジューラーから、ウィンドウを出さずに PowerShell で実行する。起動には [run-hidden.js](../ops/lib/run-hidden.js) を使う。
 
 ```powershell
 $launcher = 'C:\homelab\ops\lib\run-hidden.js'
 $pwsh     = 'C:\Program Files\PowerShell\7\pwsh.exe'   # 名前だけで指定すると見つからないことがある
-$script   = 'C:\homelab\ops\Backup-HomelabVm.ps1'
+$script   = 'C:\homelab\ops\Invoke-WeeklyPatch.ps1'
 
-$action  = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "//B //Nologo `"$launcher`" `"$pwsh`" -NoProfile -File `"$script`" -VmId 201,202"
-$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 4:00
-Register-ScheduledTask -TaskName 'homelab-weekly-backup' -Action $action -Trigger $trigger
+$action  = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "//B //Nologo `"$launcher`" `"$pwsh`" -NoProfile -File `"$script`""
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 6:00
+Register-ScheduledTask -TaskName 'homelab-weekly-patch' -Action $action -Trigger $trigger
 ```
 
 ## 監視

@@ -4,7 +4,8 @@
 
 | 対象 | 方法 | 場所 |
 | --- | --- | --- |
-| 運用スクリプト（`ops/*.ps1`） | `ssh` と `scp` を同じ名前の関数に置き換え、スクリプト全体を動かす | `tests/powershell/` |
+| 運用スクリプト（`ops/*.ps1`） | `ssh` を同じ名前の関数に置き換え、スクリプト全体を動かす | `tests/powershell/` |
+| バックアップの検査（vzdump のフック） | 正しいファイル、1ビットだけ違うファイル、途中で切れたファイルを作って読ませる | `tests/host/` |
 | VM の中で動くスクリプト | `apt-get` や `systemctl` などを偽のコマンドに置き換え、一時フォルダーの中で動かす | `tests/guest/` |
 | 埋め込んだ Python | シェルスクリプトから取り出し、作った検査結果を読ませる | `tests/python/` |
 | Ansible のロール | systemd が動くコンテナに、実際に適用する | `tests/ansible/` |
@@ -25,6 +26,7 @@ Invoke-Pester tests/powershell -Output Detailed
 Linux で実行する。
 
 ```bash
+tests/host/test-vzdump-verify.sh
 tests/guest/test-apt-upgrade.sh
 tests/guest/test-update-node-runtime.sh
 python3 -m unittest discover -s tests/python

@@ -1,11 +1,12 @@
-# Proxmox VE と VM の代わりをする ssh / scp。試験の中で dot-source して使う。
+# Proxmox VE と VM の代わりをする ssh。試験の中で dot-source して使う。
 # PowerShell は外部コマンドより関数を先に選ぶので、試験する側のスクリプトは変えずに済む。
 
 function Reset-FakeServer {
     $global:Fake = @{
         Calls        = [System.Collections.Generic.List[string]]::new()   # ssh に渡されたコマンドとスクリプト
-        FreeGiB      = 80
-        Sha          = ''                # 空なら、scp で渡すファイルの本当の sha256
+        # Running は、実行中と答える回数。Result が空なら、期間内に一度も動いていない
+        Backup       = @{ Running = 0; Result = 'OK'; VmIds = @(201, 202) }
+        NewBackup    = @{ Running = 0; Result = 'OK'; VmIds = @(201, 202) }   # その場で取った後の状態
         Boot         = 1                 # 再起動のたびに増える
         Kernel       = '6.8.0-151-generic'
         NewKernel    = '6.8.0-163-generic'
@@ -47,6 +48,17 @@ function Get-FakeGuestReply([string]$Script) {
     ConvertTo-GuestReply $bootId
 }
 
+function Get-FakeBackupState {
+    # 期間より前のファイルも1つ混ぜる
+    $state = $global:Fake.Backup
+    $tasks = @(
+        if ($state.Running -gt 0) { $state.Running--; @{ upid = 'UPID:test'; starttime = 1000 } }
+        elseif ($state.Result) { @{ upid = 'UPID:test'; starttime = 1000; endtime = 2000; status = $state.Result } }
+    )
+    $files = @(@{ vmid = 203; ctime = 500 }) + @($state.VmIds | ForEach-Object { @{ vmid = $_; ctime = 1500 } })
+    @{ since = 1000; tasks = $tasks; files = $files } | ConvertTo-Json -Depth 4 -Compress
+}
+
 function ssh {
     $stdin = @($input) -join "`n"
     $command = $args[-1]
@@ -61,24 +73,8 @@ function ssh {
         if ($global:Fake.AgentSilent -gt 0) { $global:Fake.AgentSilent--; $global:LASTEXITCODE = 255; return 'QEMU guest agent is not running' }
         return Get-FakeGuestReply $stdin
     }
-    if ($stdin -match 'FREE_GIB') { return 'status: running', "FREE_GIB=$($global:Fake.FreeGiB)" }
-    if ($stdin -match 'vzdump (\d+)') {
-        $id = $Matches[1]
-        $sha = $global:Fake.Sha ? $global:Fake.Sha : (Get-FakeDumpHash $id)
-        return "FILE=/var/lib/vz/dump/vzdump-qemu-$id-2026_12_27-04_00_00.vma.zst", "SHA=$sha"
-    }
-}
-
-function Get-FakeDumpHash([string]$Id) {
-    $bytes = [Text.Encoding]::UTF8.GetBytes("dump of $Id")
-    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLower()
-}
-
-function scp {
-    $target = Join-Path $PWD $args[-1]
-    $id = [regex]::Match($target, 'vzdump-qemu-(\d+)-').Groups[1].Value
-    [IO.File]::WriteAllText($target, "dump of $id")
-    $global:LASTEXITCODE = 0
+    if ($stdin -match 'systemd-run .* vzdump') { $global:Fake.Backup = $global:Fake.NewBackup; return }
+    if ($stdin -match 'pvesh get') { return Get-FakeBackupState }
 }
 
 function Start-Sleep { }   # 待ち時間を飛ばす

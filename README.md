@@ -16,7 +16,7 @@ flowchart TB
     wan2[予備回線のルーター<br>1ギガ回線]
     rtx[RTX1210<br>回線の切り替え<br>フィルター]
     sw[SWX2300-24G]
-    pc[管理PC<br>週次の作業]
+    pc[管理PC<br>週次の更新]
 
     subgraph pve [PowerEdge R740 / Proxmox VE]
       web[公開サイト<br>2台]
@@ -55,19 +55,19 @@ flowchart TB
 
 | 文書 | 内容 |
 | --- | --- |
-| [構成](docs/architecture.md) | 機器、VM の分け方、起動の順番 |
+| [構成](docs/architecture.md) | 機器、ディスクと VM の分け方、起動の順番 |
 | [ネットワーク](docs/network.md) | 回線の自動切り替え、LAN の間の遮断、外からの接続 |
 | [公開サーバーの隔離と脆弱性への対応](docs/isolation-and-patching.md) | VM から出ていく通信の制限、ソフトウェアの種類ごとの検査と更新 |
-| [バックアップと復元](docs/backup-and-restore.md) | 取得、照合、隔離した環境での復元試験 |
+| [バックアップと復元](docs/backup-and-restore.md) | 保存先、取得と検査、隔離した環境での復元試験 |
 | [変更の進め方](docs/operations.md) | 変更の記録、承認の要る作業、週の予定、監視 |
 
 ## スクリプト
 
 | 場所 | 内容 |
 | --- | --- |
-| [ops/Backup-HomelabVm.ps1](ops/Backup-HomelabVm.ps1) | VM のバックアップを1台ずつ取り、sha256 を照合して保存先へ移す |
 | [ops/Invoke-WeeklyPatch.ps1](ops/Invoke-WeeklyPatch.ps1) | バックアップを確かめ、公開サイトと個人用アプリの VM を更新する |
 | [ops/Update-Vm.ps1](ops/Update-Vm.ps1) | 1台を更新して再起動し、サービスが起動したことを確かめる |
+| [ops/host/vzdump-verify.sh](ops/host/vzdump-verify.sh) | 取った直後のバックアップをディスクから読み直し、壊れていないことを確かめる |
 | [ops/guest/](ops/guest/) | VM の中で動かすもの。更新の状態の記録、Node.js の入れ替え、Trivy による検査 |
 | [ansible/](ansible/README.md) | メンテナンス表示の切り替えと、共通設定のロール |
 | [tests/](tests/README.md) | 上のスクリプトの試験 |
@@ -76,7 +76,7 @@ flowchart TB
 
 ```powershell
 Copy-Item ops/config.example.psd1 ops/config.psd1
-./ops/Backup-HomelabVm.ps1 -VmId 201 -DryRun
+./ops/Invoke-WeeklyPatch.ps1 -DryRun
 ```
 
-自宅の定期実行では、公開用に整理する前の版を使っている。このリポジトリの版は、環境に固有の値を設定ファイルに分け、判定の部分をサーバーとの通信から切り離したもので、[試験](tests/README.md)と、実際の環境での `-DryRun` で動作を確かめた。動作の違いは2つある。取得できない配布元があれば更新を始めないことと、バックアップを始める前に求める空き容量を20GiB から45GiB に増やしたことである。
+自宅の定期実行では、公開用に整理する前の版を使っている。このリポジトリの版は、環境に固有の値を設定ファイルに分け、判定の部分をサーバーとの通信から切り離したもので、[試験](tests/README.md)と、実際の環境での `-DryRun` で動作を確かめた。動作の違いは、取得できない配布元があれば更新を始めないことだけである。
